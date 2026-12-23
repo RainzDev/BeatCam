@@ -2,6 +2,7 @@
 
 #include "bsml/shared/BSML.hpp"
 #include "config.hpp"
+#include "grab_pass.hpp"
 
 #include <chrono>
 
@@ -40,6 +41,7 @@ void addPreviewEdge(UnityEngine::RectTransform* parent, UnityEngine::Vector2 anc
 }
 
 void hidePreview() {
+    if (nextPreviewFrame != std::chrono::steady_clock::time_point{}) BeatCam::GrabPass::release();
     if (previewFrame) previewFrame->SetActive(false);
     if (previewImage) previewImage->set_texture(nullptr);
     for (auto& texture : previewTextures) {
@@ -81,7 +83,7 @@ void BeatCam::Settings::updateCameraPreview(UnityEngine::Camera* camera) {
 
     auto previousTarget = camera->get_targetTexture();
     camera->set_targetTexture(texture.ptr());
-    camera->Render();
+    GrabPass::render(camera);
     camera->set_targetTexture(previousTarget ? previousTarget.ptr() : nullptr);
 
     previewImage->set_texture(texture.ptr());

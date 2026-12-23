@@ -1,6 +1,7 @@
 #include "publisher.hpp"
 
 #include "config.hpp"
+#include "grab_pass.hpp"
 #include "main.hpp"
 #include "scotland2/shared/modloader.h"
 #include "beatsaber-hook/shared/utils/il2cpp-functions.hpp"
@@ -155,7 +156,10 @@ void Publisher::update(UnityEngine::Camera* camera) {
         suspend(camera);
     }
     if (!isCapturing(cameraId)) {
-        if (capturing) logger.info("Spectator capture stopped");
+        if (capturing) {
+            GrabPass::release();
+            logger.info("Spectator capture stopped");
+        }
         capturing = false;
         pendingFrame = false;
         camera->set_targetTexture(nullptr);
@@ -182,7 +186,7 @@ void Publisher::update(UnityEngine::Camera* camera) {
     }
     if (now >= nextRender) {
         camera->set_targetTexture(texture(draw));
-        camera->Render();
+        GrabPass::render(camera);
         const auto frameInterval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / captureFps));
         // Keep cadence across Unity updates, but skip missed frames after a stall.
@@ -196,6 +200,7 @@ void Publisher::update(UnityEngine::Camera* camera) {
 }
 
 void Publisher::suspend(UnityEngine::Camera* camera) {
+    if (capturing) GrabPass::release();
     // Drop a not-yet-submitted frame from the previous scene. The native camera
     // stays registered, so it remains selectable while tracking is unavailable.
     capturing = false;
@@ -205,6 +210,7 @@ void Publisher::suspend(UnityEngine::Camera* camera) {
 }
 
 void Publisher::stop(UnityEngine::Camera* camera) {
+    if (capturing) GrabPass::release();
     if (registered) unregisterCamera(cameraId);
     registered = false;
     capturing = false;

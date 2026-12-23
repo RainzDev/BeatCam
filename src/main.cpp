@@ -1,5 +1,6 @@
 #include "main.hpp"
 #include "spectator.hpp"
+#include "grab_pass.hpp"
 #include "UI/ui.hpp"
 #include "config.hpp"
 
@@ -20,6 +21,7 @@ extern "C" __attribute__((visibility("default"))) void late_load() noexcept {
     il2cpp_functions::Init();
     getConfig().Init(modInfo);
     BeatCam::Spectator::installRotationTracking();
+    BeatCam::GrabPass::install();
     MetaCore::Engine::ScheduleOnUpdate(BeatCam::Spectator::update);
     BSML::Init();
     // Parameters: (title, method, show ok/cancel buttons)
