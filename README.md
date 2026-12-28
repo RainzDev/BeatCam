@@ -6,13 +6,6 @@ Creates a Virtual Camera that can be used for live streaming and recording Beat 
 
 * Horizon OS v81 or newer.
 
-<<<<<<< HEAD
-## Performance
-
-New installs use 720p at 30 FPS. For less GPU work while streaming, try 540p
-at 30 FPS. Stop capture before changing resolution or FPS. The settings
-preview uses the live feed during capture and runs at up to 20 FPS on its own.
-=======
 ## Setup 
 
 1. Install `BeatCam.qmod` with [MBF](https://mbf.bsquest.xyz/).
@@ -36,7 +29,6 @@ Once you have reached this menu you can configure:
 * Camera Resolution
 <br>
 
->>>>>>> a72b9f6839cd774024433ff1c8f5987ae460920b
 
 ## Building
 
