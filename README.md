@@ -1,16 +1,42 @@
 # BeatCam
 
-Creates a Virtual Camera so it can be used for live streaming, recording, Discord screensharing, etc.
+Creates a Virtual Camera that can be used for live streaming and recording Beat Saber!
 
 ## Requirements
 
 * Horizon OS v81 or newer.
 
+<<<<<<< HEAD
 ## Performance
 
 New installs use 720p at 30 FPS. For less GPU work while streaming, try 540p
 at 30 FPS. Stop capture before changing resolution or FPS. The settings
 preview uses the live feed during capture and runs at up to 20 FPS on its own.
+=======
+## Setup 
+
+1. Install `BeatCam.qmod` with [MBF](https://mbf.bsquest.xyz/).
+2. After installing the mod, toggle on the `Virtual Camera` permission and repatch.<br>
+3. Run the game, then open the Camera app and navigate to: `Camera Settings -> Camera View`.
+4. Select `Spectator`, then return to the game and start recording by holding `Home + Right trigger`.
+>If you are unsure how to enable `Virtual Camera` with MBF, you can watch this 
+[video](https://www.youtube.com/watch?v=u6K8VN99n9k
+).<br>
+
+>Beat Saber must already be running in order for the `Spectator` option to appear.
+
+## Configuration
+Once in-game, you can access settings for BeatCam by going to `Settings -> Mod Settings -> BeatCam`.<br>
+Once you have reached this menu you can configure:
+* Camera Pos X
+* Camera Pos Y
+* Camera Pos Z
+* Camera FOV
+* Camera FPS 
+* Camera Resolution
+<br>
+
+>>>>>>> a72b9f6839cd774024433ff1c8f5987ae460920b
 
 ## Building
 
