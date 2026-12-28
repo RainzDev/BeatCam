@@ -230,7 +230,7 @@ void update() {
     // Reacquire each frame so scene transitions cannot leave a stale camera reference.
     auto mainCamera = UnityEngine::Camera::get_main();
     if (!mainCamera) {
-        Settings::updateCameraPreview(nullptr);
+        Settings::hideCameraPreview();
         if (hadTracking) {
             logger.info("Waiting for the main camera after a scene change");
             publisher.suspend(spectatorCamera ? spectatorCamera.ptr() : nullptr);
@@ -256,7 +256,7 @@ void update() {
 
     auto mainTransform = mainCamera->get_transform();
     if (!mainTransform) {
-        Settings::updateCameraPreview(nullptr);
+        Settings::hideCameraPreview();
         publisher.suspend(spectatorCamera ? spectatorCamera.ptr() : nullptr);
         return;
     }
@@ -279,20 +279,6 @@ void update() {
         registrationRetryDelay = std::chrono::seconds{5};
     }
 
-    spectatorCamera->set_backgroundColor(mainCamera->get_backgroundColor());
-    spectatorCamera->set_nearClipPlane(mainCamera->get_nearClipPlane());
-    spectatorCamera->set_farClipPlane(mainCamera->get_farClipPlane());
-    spectatorCamera->set_cullingMask(mainCamera->get_cullingMask());
-    spectatorCamera->set_depthTextureMode(mainCamera->get_depthTextureMode());
-    spectatorCamera->set_fieldOfView(std::clamp(getConfig().CameraFOV.GetValue(), 1.0f, 179.0f));
-    const auto clearFlags = mainCamera->get_clearFlags();
-    // The offscreen spectator has no earlier camera pass to initialize its color buffer.
-    spectatorCamera->set_clearFlags(
-        clearFlags == UnityEngine::CameraClearFlags::Depth || clearFlags == UnityEngine::CameraClearFlags::Nothing
-            ? UnityEngine::CameraClearFlags::SolidColor : clearFlags);
-    updateSpectatorEffect(mainCamera.ptr());
-    updateSpectatorBloom(mainCamera.ptr());
-
     auto parent = mainTransform->get_parent();
     if (!parent) parent = nullptr;
     // Compare identity only: menu cameras can lack a parent, and the previous parent may have been destroyed.
@@ -307,7 +293,31 @@ void update() {
         forwardZ = 1.0f;
     }
 
-    if (parent || needsAnchor) {
+    // Keep the anchor and lane smoothing on headset time, independent of capture FPS.
+    const float laneAngle = currentLaneYaw();
+    if (publisher.configure(spectatorCamera.ptr())) {
+        nextRegistrationAttempt = {};
+        registrationRetryDelay = std::chrono::seconds{5};
+    }
+    auto now = std::chrono::steady_clock::now();
+    if (!publisher.isRegistered() && now >= nextRegistrationAttempt) {
+        if (publisher.start(spectatorCamera.ptr())) {
+            registrationRetryDelay = std::chrono::seconds{5};
+        } else {
+            logger.warn("Publisher registration failed; retrying in {} seconds", registrationRetryDelay.count());
+            nextRegistrationAttempt = now + registrationRetryDelay;
+            registrationRetryDelay = std::min(registrationRetryDelay * 2, std::chrono::seconds{60});
+        }
+    }
+    const bool captureFrame = publisher.frameDue(spectatorCamera.ptr());
+    const bool preview = Settings::previewVisible(publisher.isActive());
+    const bool render = captureFrame || (preview && !publisher.isActive() && Settings::previewDue());
+    if (!publisher.isActive() && !preview) {
+        if (spectatorBloom) removeSpectatorBloom();
+        if (spectatorEffect) removeSpectatorEffect();
+    }
+
+    if ((parent && render) || needsAnchor) {
         auto forward = parent ? parent->get_forward() : mainTransform->get_forward();
         float horizontalLength = std::sqrt(forward.x * forward.x + forward.z * forward.z);
         if (horizontalLength > 0.001f) {
@@ -316,9 +326,24 @@ void update() {
         }
     }
 
+    if (!render) return;
+
+    spectatorCamera->set_backgroundColor(mainCamera->get_backgroundColor());
+    spectatorCamera->set_nearClipPlane(mainCamera->get_nearClipPlane());
+    spectatorCamera->set_farClipPlane(mainCamera->get_farClipPlane());
+    spectatorCamera->set_cullingMask(mainCamera->get_cullingMask());
+    spectatorCamera->set_depthTextureMode(mainCamera->get_depthTextureMode());
+    spectatorCamera->set_fieldOfView(std::clamp(getConfig().CameraFOV.GetValue(), 1.0f, 179.0f));
+    const auto clearFlags = mainCamera->get_clearFlags();
+    // The offscreen spectator has no earlier camera pass to initialize its color buffer.
+    spectatorCamera->set_clearFlags(
+        clearFlags == UnityEngine::CameraClearFlags::Depth || clearFlags == UnityEngine::CameraClearFlags::Nothing
+            ? UnityEngine::CameraClearFlags::SolidColor : clearFlags);
+    updateSpectatorEffect(mainCamera.ptr());
+    updateSpectatorBloom(mainCamera.ptr());
+
     float headingX = forwardX;
     float headingZ = forwardZ;
-    const float laneAngle = currentLaneYaw();
     if (laneAngle != 0.0f) {
         const float radians = laneAngle * (std::numbers::pi_v<float> / 180.0f);
         const float sinYaw = std::sin(radians);
@@ -338,28 +363,12 @@ void update() {
     transform->LookAt(UnityEngine::Vector3(
         anchor.x + 3.0f * headingX, anchor.y, anchor.z + 3.0f * headingZ));
 
-    Settings::updateCameraPreview(spectatorCamera.ptr());
-    if (publisher.configure(spectatorCamera.ptr())) {
-        nextRegistrationAttempt = {};
-        registrationRetryDelay = std::chrono::seconds{5};
-    }
-    auto now = std::chrono::steady_clock::now();
-    if (!publisher.isRegistered() && now >= nextRegistrationAttempt) {
-        if (publisher.start(spectatorCamera.ptr())) {
-            registrationRetryDelay = std::chrono::seconds{5};
-        } else {
-            logger.warn("Publisher registration failed; retrying in {} seconds", registrationRetryDelay.count());
-            nextRegistrationAttempt = now + registrationRetryDelay;
-            if (registrationRetryDelay < std::chrono::seconds{60}) {
-                registrationRetryDelay = std::min(registrationRetryDelay * 2, std::chrono::seconds{60});
-            }
-        }
-    }
-    publisher.update(spectatorCamera.ptr());
+    auto* captured = captureFrame ? publisher.render(spectatorCamera.ptr()) : nullptr;
+    if (preview) Settings::updateCameraPreview(spectatorCamera.ptr(), captured);
 }
 
 void destroy() {
-    Settings::updateCameraPreview(nullptr);
+    Settings::hideCameraPreview();
     publisher.stop(spectatorCamera ? spectatorCamera.ptr() : nullptr);
     removeSpectatorBloom();
     removeSpectatorEffect();

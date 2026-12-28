@@ -5,7 +5,12 @@ Creates a Virtual Camera so it can be used for live streaming, recording, Discor
 ## Requirements
 
 * Horizon OS v81 or newer.
-* 
+
+## Performance
+
+New installs use 720p at 30 FPS. For less GPU work while streaming, try 540p
+at 30 FPS. Stop capture before changing resolution or FPS. The settings
+preview uses the live feed during capture and runs at up to 20 FPS on its own.
 
 ## Building
 

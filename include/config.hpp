@@ -31,7 +31,7 @@ DECLARE_CONFIG(Config) {
     CONFIG_VALUE(CameraPosition, UnityEngine::Vector3, "Camera Position", UnityEngine::Vector3(2.5f, 0.25f, 2.5f));
     CONFIG_VALUE(CameraFOV, float, "Camera Field of View", 70.0f);
     CONFIG_VALUE(ShowCameraPreview, bool, "Show Camera Preview", false);
-    CONFIG_VALUE(CameraFPS, int, "Camera FPS", BeatCam::maxCaptureFps, "Applies when the spectator camera is not being captured.");
+    CONFIG_VALUE(CameraFPS, int, "Camera FPS", 30, "Applies when the spectator camera is not being captured.");
     CONFIG_VALUE(CameraResolution, int, "Camera Resolution", BeatCam::defaultCaptureResolution, "Applies when the spectator camera is not being captured.");
 
 };

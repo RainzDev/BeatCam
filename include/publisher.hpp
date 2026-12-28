@@ -1,5 +1,7 @@
 #pragma once
 
+#include "frame_schedule.hpp"
+
 #include <chrono>
 #include <cstdint>
 
@@ -14,7 +16,9 @@ class Publisher {
 public:
     bool configure(UnityEngine::Camera* camera);
     bool start(UnityEngine::Camera* camera);
-    void update(UnityEngine::Camera* camera);
+    bool frameDue(UnityEngine::Camera* camera);
+    UnityEngine::RenderTexture* render(UnityEngine::Camera* camera);
+    bool isActive() const { return capturing; }
     void suspend(UnityEngine::Camera* camera);
     void stop(UnityEngine::Camera* camera);
     bool isRegistered() const { return registered; }
@@ -28,6 +32,7 @@ private:
 
     bool initialize();
     bool ensureTextures(bool& recreated);
+    void releaseTextures();
     UnityEngine::RenderTexture* texture(int index);
 
     void* library = nullptr;
@@ -37,13 +42,12 @@ private:
     SetTexture setTexture = nullptr;
     GetRenderEvent getRenderEvent = nullptr;
     uint32_t textures[2] = {};
+    void* nativeTextures[2] = {};
     int captureResolution = -1;
     int captureFps = 0;
     bool registered = false;
     bool capturing = false;
-    bool pendingFrame = false;
-    int frameIndex = 0;
-    std::chrono::steady_clock::time_point nextRender{};
+    FrameSchedule frames;
     std::chrono::steady_clock::time_point nextTextureRetry{};
 };
 

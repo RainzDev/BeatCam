@@ -3,10 +3,14 @@
 
 namespace UnityEngine {
 class Camera;
+class RenderTexture;
 }
 
 void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool);
 
 namespace BeatCam::Settings {
-void updateCameraPreview(UnityEngine::Camera* camera);
+bool previewVisible(bool capturing);
+bool previewDue();
+void hideCameraPreview();
+void updateCameraPreview(UnityEngine::Camera* camera, UnityEngine::RenderTexture* captured);
 }

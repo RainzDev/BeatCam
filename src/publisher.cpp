@@ -34,6 +34,7 @@ bool Publisher::ensureTextures(bool& recreated) {
     for (int i = 0; i < 2; ++i) {
         UnityW<UnityEngine::RenderTexture> rt = texture(i);
         if (!rt) {
+            nativeTextures[i] = nullptr;
             if (textures[i]) {
                 il2cpp_functions::gchandle_free(textures[i]);
                 textures[i] = 0;
@@ -52,6 +53,7 @@ bool Publisher::ensureTextures(bool& recreated) {
             recreated = true;
         }
         if (!rt->IsCreated()) {
+            nativeTextures[i] = nullptr;
             recreated = true;
             if (!rt->Create()) {
                 logger.error("Failed to create spectator render texture {}", i);
@@ -124,11 +126,6 @@ bool Publisher::configure(UnityEngine::Camera* camera) {
 bool Publisher::start(UnityEngine::Camera* camera) {
     if (registered) return true;
     if (captureResolution < 0 || !initialize()) return false;
-    bool recreated = false;
-    if (!ensureTextures(recreated)) {
-        stop(camera);
-        return false;
-    }
     const auto& resolution = captureResolutions[captureResolution];
     if (!registerCamera(cameraId, resolution.width, resolution.height, captureFps, "Spectator", nullptr)) {
         logger.error("Failed to register spectator camera; check APK permission and Horizon OS logs");
@@ -140,63 +137,60 @@ bool Publisher::start(UnityEngine::Camera* camera) {
     return true;
 }
 
-void Publisher::update(UnityEngine::Camera* camera) {
-    if (!registered) return;
+bool Publisher::frameDue(UnityEngine::Camera* camera) {
+    if (!registered) return false;
     auto now = std::chrono::steady_clock::now();
-    if (now < nextTextureRetry) return;
+    if (!isCapturing(cameraId)) {
+        if (capturing) {
+            suspend(camera);
+            logger.info("Spectator capture stopped");
+        }
+        if (textures[0] || textures[1]) releaseTextures();
+        return false;
+    }
+    if (now < nextTextureRetry || (!frames.pending && now < frames.next)) return false;
     bool recreated = false;
     if (!ensureTextures(recreated)) {
         logger.error("Spectator textures unavailable; retrying in 5 seconds");
         suspend(camera);
         nextTextureRetry = now + std::chrono::seconds{5};
-        return;
+        releaseTextures();
+        return false;
     }
-    if (recreated) {
+    if (recreated && capturing) {
         logger.warn("Recreated spectator render textures after they were lost");
         suspend(camera);
     }
-    if (!isCapturing(cameraId)) {
-        if (capturing) {
-            GrabPass::release();
-            logger.info("Spectator capture stopped");
-        }
-        capturing = false;
-        pendingFrame = false;
-        camera->set_targetTexture(nullptr);
-        return;
-    }
     if (!capturing) {
         capturing = true;
-        pendingFrame = false;
-        nextRender = now;
+        frames.next = now;
         logger.info("Spectator capture started");
     }
-    int draw = frameIndex % 2;
-    if (pendingFrame) {
-        auto nativeTexture = texture(1 - draw)->GetNativeTexturePtr();
+    if (frames.pending) {
+        // GetNativeTexturePtr can synchronize with Unity's render thread. Keep
+        // the GLES name only for the lifetime of this render texture allocation.
+        auto& nativeTexture = nativeTextures[frames.previous()];
+        if (!nativeTexture) nativeTexture = texture(frames.previous())->GetNativeTexturePtr().m_value.convert();
         auto* callback = getRenderEvent();
-        if (!nativeTexture.m_value.convert() || !callback) {
+        if (!nativeTexture || !callback) {
             logger.error("Publisher texture or render callback is null; stopping capture");
             stop(camera);
-            return;
+            return false;
         }
-        setTexture(nativeTexture.m_value.convert());
+        setTexture(nativeTexture);
         UnityEngine::GL::IssuePluginEvent(System::IntPtr(cordl_internals::Ptr<void>(callback)), 0);
-        pendingFrame = false;
+        frames.pending = false;
     }
-    if (now >= nextRender) {
-        camera->set_targetTexture(texture(draw));
-        GrabPass::render(camera);
-        const auto frameInterval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(1.0 / captureFps));
-        // Keep cadence across Unity updates, but skip missed frames after a stall.
-        if (now - nextRender >= frameInterval) nextRender = now;
-        nextRender += frameInterval;
-        pendingFrame = true;
-    } else {
-        camera->set_targetTexture(nullptr);
-    }
-    ++frameIndex;
+    return frames.due(now, captureFps);
+}
+
+UnityEngine::RenderTexture* Publisher::render(UnityEngine::Camera* camera) {
+    auto* target = texture(frames.draw);
+    camera->set_targetTexture(target);
+    GrabPass::render(camera);
+    camera->set_targetTexture(nullptr);
+    frames.rendered();
+    return target;
 }
 
 void Publisher::suspend(UnityEngine::Camera* camera) {
@@ -204,8 +198,7 @@ void Publisher::suspend(UnityEngine::Camera* camera) {
     // Drop a not-yet-submitted frame from the previous scene. The native camera
     // stays registered, so it remains selectable while tracking is unavailable.
     capturing = false;
-    pendingFrame = false;
-    nextRender = {};
+    frames = {};
     if (camera) camera->set_targetTexture(nullptr);
 }
 
@@ -214,10 +207,14 @@ void Publisher::stop(UnityEngine::Camera* camera) {
     if (registered) unregisterCamera(cameraId);
     registered = false;
     capturing = false;
-    pendingFrame = false;
-    frameIndex = 0;
+    frames = {};
     nextTextureRetry = {};
     if (camera) camera->set_targetTexture(nullptr);
+    releaseTextures();
+}
+
+void Publisher::releaseTextures() {
+    nativeTextures[0] = nativeTextures[1] = nullptr;
     for (auto& handle : textures) {
         if (!handle) continue;
         UnityW<UnityEngine::RenderTexture> rt = reinterpret_cast<UnityEngine::RenderTexture*>(il2cpp_functions::gchandle_get_target(handle));

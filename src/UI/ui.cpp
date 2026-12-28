@@ -24,6 +24,7 @@ SafePtrUnity<UnityEngine::GameObject> previewFrame;
 SafePtrUnity<UnityEngine::UI::RawImage> previewImage;
 std::array<SafePtrUnity<UnityEngine::RenderTexture>, 2> previewTextures;
 std::size_t previewBuffer = 0;
+bool usingCapture = false;
 std::chrono::steady_clock::time_point nextPreviewFrame{};
 
 void addPreviewEdge(UnityEngine::RectTransform* parent, UnityEngine::Vector2 anchorMin, UnityEngine::Vector2 anchorMax,
@@ -52,19 +53,35 @@ void hidePreview() {
         texture.clear();
     }
     nextPreviewFrame = {};
+    usingCapture = false;
 }
 }
 
-void BeatCam::Settings::updateCameraPreview(UnityEngine::Camera* camera) {
-    if (!camera || !getConfig().ShowCameraPreview.GetValue() || !settingsView || !previewFrame || !previewImage ||
-        !settingsView->get_isActivated() || !settingsView->get_isInViewControllerHierarchy() ||
-        !settingsView->get_gameObject()->get_activeInHierarchy()) {
-        if (nextPreviewFrame != std::chrono::steady_clock::time_point{}) hidePreview();
+void BeatCam::Settings::hideCameraPreview() {
+    if (usingCapture || nextPreviewFrame != std::chrono::steady_clock::time_point{}) hidePreview();
+}
+
+bool BeatCam::Settings::previewVisible(bool capturing) {
+    const bool visible = getConfig().ShowCameraPreview.GetValue() && settingsView && previewFrame && previewImage &&
+        settingsView->get_isActivated() && settingsView->get_isInViewControllerHierarchy() &&
+        settingsView->get_gameObject()->get_activeInHierarchy();
+    if (!visible || capturing != usingCapture) hideCameraPreview();
+    return visible;
+}
+
+bool BeatCam::Settings::previewDue() {
+    return std::chrono::steady_clock::now() >= nextPreviewFrame;
+}
+
+void BeatCam::Settings::updateCameraPreview(UnityEngine::Camera* camera, UnityEngine::RenderTexture* captured) {
+    if (captured) {
+        // Borrow the publisher's frame; only standalone previews own textures.
+        usingCapture = true;
+        previewImage->set_texture(captured);
+        if (!previewFrame->get_activeSelf()) previewFrame->SetActive(true);
         return;
     }
-
     const auto now = std::chrono::steady_clock::now();
-    if (now < nextPreviewFrame) return;
     nextPreviewFrame = now + std::chrono::milliseconds{50};
 
     // Render into the buffer the UI is not displaying.
