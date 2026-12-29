@@ -14,11 +14,12 @@ struct CaptureResolution {
     int height;
 };
 
-inline constexpr std::array<CaptureResolution, 4> captureResolutions{{
+inline constexpr std::array<CaptureResolution, 5> captureResolutions{{
     {"640 x 360 (360p)", 640, 360},
     {"960 x 540 (540p)", 960, 540},
     {"1280 x 720 (720p)", 1280, 720},
     {"1920 x 1080 (1080p)", 1920, 1080},
+    {"2560 x 1440 (1440p)", 2560, 1440},
 }};
 inline constexpr int defaultCaptureResolution = 2;
 inline constexpr int minCaptureFps = 1;
