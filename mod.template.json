@@ -1,15 +1,15 @@
 {
   "_QPVersion": "0.1.1",
-  "name": "${mod_name}",
+  "name": "BeatCam",
   "id": "${mod_id}",
   "version": "${version}",
   "author": "Jess",
   "packageId": "com.beatgames.beatsaber",
-  "packageVersion": "1.40.8_7379",
+  "packageVersion": "1.47.0_38915",
   "description": "Creates a Virtual Camera so it can be used for live streaming, recording, Discord screensharing, etc.",
   "dependencies": [],
   "modFiles": [],
-  "lateModFiles": [],
+  "lateModFiles": ["libbeatcam.so"],
   "libraryFiles": ["libVirtualCameraSystem.so"],
   "fileCopies": []
 }

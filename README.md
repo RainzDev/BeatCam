@@ -4,6 +4,7 @@ Creates a Virtual Camera that can be used for live streaming and recording Beat 
 
 ## Requirements
 
+* Beat Saber for Quest 1.47.0_38915, running OpenGL ES 3.
 * Horizon OS v81 or newer.
 
 ## Setup 
@@ -37,9 +38,9 @@ For a full introduction to Quest modding, visit the [BSMG Wiki](https://bsmg.wik
 To just build, install [QPM](https://github.com/QuestPackageManager/QPM.CLI/releases/latest), [CMake](https://cmake.org/download/), [Ninja](https://github.com/ninja-build/ninja/releases/latest), the [Android NDK](https://developer.android.com/ndk/downloads), and [Python 3](https://www.python.org/downloads/), then run:
 
 ```sh
-qpm ndk resolve
-qpm restore
-qpm qmod zip
+qpm2 ndk resolve --download
+qpm2 restore
+qpm2 qmod zip
 ```
 
 The first build downloads a pinned, SHA-256-verified Meta publisher Android

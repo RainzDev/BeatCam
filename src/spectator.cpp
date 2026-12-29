@@ -4,7 +4,8 @@
 #include "main.hpp"
 #include "publisher.hpp"
 #include "config.hpp"
-#include "beatsaber-hook/shared/utils/hooking.hpp"
+#include "beatsaber-hook/hooking.hpp"
+#include "beatsaber-hook/safeptr.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -44,7 +45,7 @@ UnityW<GlobalNamespace::MainEffectController> spectatorEffect;
 UnityW<GlobalNamespace::MainEffectController> sourceEffect;
 UnityW<GlobalNamespace::BloomPrePass> spectatorBloom;
 UnityW<GlobalNamespace::BloomPrePass> sourceBloom;
-SafePtrUnity<GlobalNamespace::BeatmapObjectSpawnController> laneSpawner;
+safe_ptr<GlobalNamespace::BeatmapObjectSpawnController*, true> laneSpawner;
 float laneYaw = 0.0f;
 float targetLaneYaw = 0.0f;
 bool loggedLaneTurn = false;
@@ -68,7 +69,7 @@ MAKE_HOOK_MATCH(StartLaneTracking, &GlobalNamespace::BeatmapObjectSpawnControlle
 
 MAKE_HOOK_MATCH(TrackNoteMovement, &GlobalNamespace::NoteMovement::Init, void,
                 GlobalNamespace::NoteMovement* self, float noteTime, float worldRotation,
-                ByRef<GlobalNamespace::NoteSpawnData> spawnData, float flipYSide, float endRotation,
+                 by_ref<const GlobalNamespace::NoteSpawnData> spawnData, float flipYSide, float endRotation,
                 bool rotateTowardsPlayer, bool useRandomRotation) {
     TrackNoteMovement(self, noteTime, worldRotation, spawnData, flipYSide, endRotation, rotateTowardsPlayer, useRandomRotation);
     if (!laneSpawner || !std::isfinite(worldRotation)) return;
@@ -282,7 +283,7 @@ void update() {
     auto parent = mainTransform->get_parent();
     if (!parent) parent = nullptr;
     // Compare identity only: menu cameras can lack a parent, and the previous parent may have been destroyed.
-    const bool needsAnchor = !hasPoseAnchor || poseParent.unsafePtr() != parent.unsafePtr();
+    const bool needsAnchor = !hasPoseAnchor || poseParent.unsafe_ptr() != parent.unsafe_ptr();
     if (needsAnchor) {
         // Custom maps can move or reparent the headset's tracking space.
         // Sample the head position in that space once to keep room-scale motion out of the feed.

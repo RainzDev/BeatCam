@@ -3,15 +3,14 @@
 #include "config.hpp"
 #include "grab_pass.hpp"
 #include "main.hpp"
-#include "scotland2/shared/modloader.h"
-#include "beatsaber-hook/shared/utils/il2cpp-functions.hpp"
+#include "scotland2/modloader.h"
+#include "beatsaber-hook/api.hpp"
 
 #include <cstring>
 #include <dlfcn.h>
 
 #include "UnityEngine/Camera.hpp"
 #include "UnityEngine/Experimental/Rendering/GraphicsFormat.hpp"
-#include "UnityEngine/GL.hpp"
 #include "UnityEngine/HideFlags.hpp"
 #include "UnityEngine/Object.hpp"
 #include "UnityEngine/RenderTexture.hpp"
@@ -26,7 +25,7 @@ constexpr int cameraId = 1;
 
 UnityEngine::RenderTexture* Publisher::texture(int index) {
     return textures[index] ? reinterpret_cast<UnityEngine::RenderTexture*>(
-        il2cpp_functions::gchandle_get_target(textures[index])) : nullptr;
+        i2c::functions::gchandle_get_target(textures[index])) : nullptr;
 }
 
 bool Publisher::ensureTextures(bool& recreated) {
@@ -36,14 +35,14 @@ bool Publisher::ensureTextures(bool& recreated) {
         if (!rt) {
             nativeTextures[i] = nullptr;
             if (textures[i]) {
-                il2cpp_functions::gchandle_free(textures[i]);
+                i2c::functions::gchandle_free(textures[i]);
                 textures[i] = 0;
             }
             auto* created = UnityEngine::RenderTexture::New_ctor(resolution.width, resolution.height, 0, UnityEngine::RenderTextureFormat::ARGB32);
             if (!created) return false;
             // A GC handle alone does not prevent Unity's unused-asset unloading.
             created->set_hideFlags(UnityEngine::HideFlags::DontUnloadUnusedAsset);
-            textures[i] = il2cpp_functions::gchandle_new(reinterpret_cast<Il2CppObject*>(created), false);
+            textures[i] = i2c::functions::gchandle_new(reinterpret_cast<Il2CppObject*>(created), false);
             if (!textures[i]) {
                 UnityEngine::Object::Destroy(created);
                 return false;
@@ -170,7 +169,7 @@ bool Publisher::frameDue(UnityEngine::Camera* camera) {
         // GetNativeTexturePtr can synchronize with Unity's render thread. Keep
         // the GLES name only for the lifetime of this render texture allocation.
         auto& nativeTexture = nativeTextures[frames.previous()];
-        if (!nativeTexture) nativeTexture = texture(frames.previous())->GetNativeTexturePtr().m_value.convert();
+        if (!nativeTexture) nativeTexture = texture(frames.previous())->GetNativeTexturePtr().m_value;
         auto* callback = getRenderEvent();
         if (!nativeTexture || !callback) {
             logger.error("Publisher texture or render callback is null; stopping capture");
@@ -178,7 +177,7 @@ bool Publisher::frameDue(UnityEngine::Camera* camera) {
             return false;
         }
         setTexture(nativeTexture);
-        UnityEngine::GL::IssuePluginEvent(System::IntPtr(cordl_internals::Ptr<void>(callback)), 0);
+        GrabPass::issuePluginEvent(callback, 0);
         frames.pending = false;
     }
     return frames.due(now, captureFps);
@@ -217,12 +216,12 @@ void Publisher::releaseTextures() {
     nativeTextures[0] = nativeTextures[1] = nullptr;
     for (auto& handle : textures) {
         if (!handle) continue;
-        UnityW<UnityEngine::RenderTexture> rt = reinterpret_cast<UnityEngine::RenderTexture*>(il2cpp_functions::gchandle_get_target(handle));
+        UnityW<UnityEngine::RenderTexture> rt = reinterpret_cast<UnityEngine::RenderTexture*>(i2c::functions::gchandle_get_target(handle));
         if (rt) {
             rt->Release();
             UnityEngine::Object::Destroy(rt.ptr());
         }
-        il2cpp_functions::gchandle_free(handle);
+        i2c::functions::gchandle_free(handle);
         handle = 0;
     }
 }

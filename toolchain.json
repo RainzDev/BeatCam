@@ -1,0 +1,74 @@
+{
+  "$schema": "https://raw.githubusercontent.com/QuestPackageManager/QPM.CLI/refs/heads/main/qpm.toolchain.schema.json",
+  "compileOptions": {
+    "includePaths": [
+      "extern/includes/bs-cordl/",
+      "extern/includes/flamingo/",
+      "extern/includes/scotland2/",
+      "extern/includes/tinyxml2/"
+    ],
+    "systemIncludes": [
+      "extern/includes/fmt/",
+      "extern/includes/libil2cpp/libil2cpp",
+      "extern/includes/libil2cpp/external/baselib/Include",
+      "extern/includes/libil2cpp/external/baselib/Platforms/Android/Include",
+      "extern/includes/paper2_scotland2/utfcpp/source",
+      "extern/includes/reflectcpp/",
+      "extern/includes/reflectcpp/rfl/thirdparty"
+    ],
+    "cppFlags": [
+      "-Wno-extra-qualification",
+      "-fdeclspec",
+      "-DUNITY_6",
+      "-DUNITY_6_3",
+      "-DHAS_CODEGEN",
+      "-Wno-invalid-offsetof",
+      "-DREFLECT_CPP_C_ARRAYS_OR_INHERITANCE",
+      "-Wno-invalid-offsetof",
+      "-DFLAMINGO_LOG_STANDALONE",
+      "-DFMT_HEADER_ONLY"
+    ],
+    "cFlags": []
+  },
+  "externDir": "extern",
+  "libsDir": "extern/libs",
+  "includeDir": "extern/includes",
+  "sharedDir": "shared",
+  "buildOut": "extern/build",
+  "packageId": "beatcam",
+  "packageVersion": "0.1.2",
+  "linkedBinaries": {
+    "libil2cpp": [],
+    "reflectcpp": [
+      "extern/libs/libreflectcpp.so"
+    ],
+    "beatsaber-hook": [
+      "extern/libs/libbeatsaber-hook.so"
+    ],
+    "flamingo": [
+      "extern/libs/libflamingo.so"
+    ],
+    "scotland2": [
+      "extern/libs/libsl2.so"
+    ],
+    "tinyxml2": [
+      "extern/libs/libtinyxml2.so"
+    ],
+    "custom-types": [
+      "extern/libs/libcustom-types.so"
+    ],
+    "paper2_scotland2": [
+      "extern/libs/libpaper2_scotland2.so"
+    ],
+    "bsml": [
+      "extern/libs/libbsml.so"
+    ],
+    "fmt": [],
+    "metacore": [
+      "extern/libs/libmetacore.so"
+    ],
+    "bs-cordl": [],
+    "config-utils": [],
+    "mod-scripts": []
+  }
+}

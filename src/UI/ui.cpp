@@ -1,6 +1,7 @@
 #include "ui.hpp"
 
-#include "bsml/shared/BSML.hpp"
+#include "bsml/BSML.hpp"
+#include "beatsaber-hook/safeptr.hpp"
 #include "config.hpp"
 #include "grab_pass.hpp"
 
@@ -19,10 +20,10 @@
 #include "UnityEngine/UI/RawImage.hpp"
 
 namespace {
-SafePtrUnity<HMUI::ViewController> settingsView;
-SafePtrUnity<UnityEngine::GameObject> previewFrame;
-SafePtrUnity<UnityEngine::UI::RawImage> previewImage;
-std::array<SafePtrUnity<UnityEngine::RenderTexture>, 2> previewTextures;
+safe_ptr<HMUI::ViewController*, true> settingsView;
+safe_ptr<UnityEngine::GameObject*, true> previewFrame;
+safe_ptr<UnityEngine::UI::RawImage*, true> previewImage;
+std::array<safe_ptr<UnityEngine::RenderTexture*, true>, 2> previewTextures;
 std::size_t previewBuffer = 0;
 bool usingCapture = false;
 std::chrono::steady_clock::time_point nextPreviewFrame{};
@@ -120,7 +121,7 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
     AddConfigValueToggle(container, getConfig().ShowCameraPreview);
 
     constexpr float borderWidth = 0.5f;
-    System::Type* rectTransformType = csTypeOf(UnityEngine::RectTransform*);
+    System::Type* rectTransformType = i2c::cs_type_of<UnityEngine::RectTransform*>();
     auto* frameObject = UnityEngine::GameObject::New_ctor(
         "BeatCam Preview Frame", ArrayW<System::Type*>{rectTransformType});
     frameObject->SetActive(false);

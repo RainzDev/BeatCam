@@ -2,9 +2,11 @@
 #include "grab_cache.hpp"
 #include "main.hpp"
 
-#include "beatsaber-hook/shared/utils/hooking.hpp"
+#include "beatsaber-hook/hooking.hpp"
 #include "UnityEngine/Camera.hpp"
-#include "UnityEngine/GL.hpp"
+#include "UnityEngine/Graphics.hpp"
+#include "UnityEngine/Rendering/CommandBuffer.hpp"
+#include "UnityEngine/Rendering/CommandBufferPool.hpp"
 
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
@@ -41,7 +43,7 @@ bool createMono(DrawQuad* quad, int conversion, int mode) {
     return false;
 }
 
-MAKE_HOOK_NO_CATCH(GrabIntoRenderTexture, nullptr, void, void* framebuffer, void* target,
+MAKE_HOOK(GrabIntoRenderTexture, (nullptr), void, void* framebuffer, void* target,
                    int x, int y, int width, int height) {
     if (cache.rendering && cache.prepare(eglGetCurrentContext(), createMono)) {
         ScopedQuad scope(static_cast<std::byte*>(framebuffer) + quadOffset, cache.quad);
@@ -56,7 +58,7 @@ void onRenderEvent(int id) {
 
 void enqueue(int id) {
     auto callback = reinterpret_cast<void*>(&onRenderEvent);
-    UnityEngine::GL::IssuePluginEvent(System::IntPtr(cordl_internals::Ptr<void>(callback)), id);
+    issuePluginEvent(callback, id);
 }
 
 const Layout* findLayout(const dl_phdr_info& image) {
@@ -91,6 +93,16 @@ const Layout* findLayout(const dl_phdr_info& image) {
 }
 }
 
+void issuePluginEvent(void* callback, int id) {
+    // 1.47 strips GL.IssuePluginEvent. Submit through Unity's render queue
+    // in the same order as Camera.Render, reusing pooled command buffers.
+    using UnityEngine::Rendering::CommandBufferPool;
+    auto* commands = CommandBufferPool::Get();
+    commands->IssuePluginEvent(System::IntPtr(callback), id);
+    UnityEngine::Graphics::ExecuteCommandBuffer(commands);
+    CommandBufferPool::Release(commands);
+}
+
 void install() {
     if (installed) return;
     struct UnityImage { uintptr_t base; const Layout* layout; } unity{};
@@ -106,8 +118,8 @@ void install() {
         if (!std::memcmp(grab, prologue, sizeof(prologue))) {
             initialize = reinterpret_cast<decltype(initialize)>(unity.base + unity.layout->initialize);
             dispose = reinterpret_cast<decltype(dispose)>(unity.base + unity.layout->dispose);
-            INSTALL_HOOK_DIRECT(logger, GrabIntoRenderTexture, grab);
-            installed = Hook_GrabIntoRenderTexture::GrabIntoRenderTexture != nullptr;
+            INSTALL_HOOK(logger, GrabIntoRenderTexture, grab);
+            installed = hook_GrabIntoRenderTexture::GrabIntoRenderTexture != nullptr;
         }
     }
     if (installed) logger.info("Enabled isolated spectator GrabPass");

@@ -41,7 +41,7 @@ private:
     IsCapturing isCapturing = nullptr;
     SetTexture setTexture = nullptr;
     GetRenderEvent getRenderEvent = nullptr;
-    uint32_t textures[2] = {};
+    void* textures[2] = {};
     void* nativeTextures[2] = {};
     int captureResolution = -1;
     int captureFps = 0;

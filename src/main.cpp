@@ -4,11 +4,11 @@
 #include "UI/ui.hpp"
 #include "config.hpp"
 
-#include "scotland2/shared/modloader.h"
-#include "beatsaber-hook/shared/utils/il2cpp-functions.hpp"
-#include "metacore/shared/unity.hpp"
+#include "scotland2/modloader.h"
+#include "beatsaber-hook/api.hpp"
+#include "metacore/unity.hpp"
 
-#include "bsml/shared/BSML.hpp"
+#include "bsml/BSML.hpp"
 
 static modloader::ModInfo modInfo{MOD_ID, VERSION, 0};
 
@@ -18,7 +18,7 @@ extern "C" __attribute__((visibility("default"))) void setup(CModInfo* info) noe
 }
 
 extern "C" __attribute__((visibility("default"))) void late_load() noexcept {
-    il2cpp_functions::Init();
+    i2c::functions::initialize();
     getConfig().Init(modInfo);
     BeatCam::Spectator::installRotationTracking();
     BeatCam::GrabPass::install();
