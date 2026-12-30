@@ -1,6 +1,7 @@
 #include "ui.hpp"
 
 #include "bsml/BSML.hpp"
+#include "bsml/Helpers/getters.hpp"
 #include "beatsaber-hook/safeptr.hpp"
 #include "config.hpp"
 #include "grab_pass.hpp"
@@ -32,6 +33,7 @@ void addPreviewEdge(UnityEngine::RectTransform* parent, UnityEngine::Vector2 anc
                     UnityEngine::Vector2 offsetMin, UnityEngine::Vector2 offsetMax) {
     auto* edgeObject = UnityEngine::GameObject::New_ctor("BeatCam Preview Edge");
     auto* edge = edgeObject->AddComponent<UnityEngine::UI::RawImage*>();
+    edge->set_material(BSML::Helpers::GetUINoGlowMat());
     edge->set_color({0.72f, 0.76f, 0.82f, 1.0f});
     edge->set_raycastTarget(false);
     auto rect = edge->get_rectTransform();
@@ -140,6 +142,8 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
 
     auto* imageObject = UnityEngine::GameObject::New_ctor("BeatCam Camera Preview");
     auto* image = imageObject->AddComponent<UnityEngine::UI::RawImage*>();
+    // Keep the preview visible without feeding its opacity into Beat Saber's bloom.
+    image->set_material(BSML::Helpers::GetUINoGlowMat());
     image->set_raycastTarget(false);
     auto rect = image->get_rectTransform();
     rect->SetParent(frameRect, false);
