@@ -278,6 +278,7 @@ void update() {
         auto* camera = object->AddComponent<UnityEngine::Camera*>();
         camera->set_enabled(false);
         camera->set_stereoTargetEye(UnityEngine::StereoTargetEyeMask::None);
+        camera->set_aspect(cameraAspect);
         spectatorObject = object;
         spectatorCamera = camera;
         logger.info("Created spectator camera");
@@ -359,8 +360,19 @@ void update() {
     spectatorCamera->set_clearFlags(
         clearFlags == UnityEngine::CameraClearFlags::Depth || clearFlags == UnityEngine::CameraClearFlags::Nothing
             ? UnityEngine::CameraClearFlags::SolidColor : clearFlags);
+    const bool hadEffect = static_cast<bool>(spectatorEffect);
+    const bool hadBloom = static_cast<bool>(spectatorBloom);
     updateSpectatorEffect(mainCamera.ptr());
     updateSpectatorBloom(mainCamera.ptr());
+    // Unity destroys old components at frame end. Keep the last published image
+    // until the next render can attach the new scene's effects.
+    if ((hadEffect && !spectatorEffect) || (hadBloom && !spectatorBloom)) {
+        const auto color = mainCamera->get_backgroundColor();
+        logger.info("Skipped spectator frame during effect teardown: main={}, bloom={}, clear flags={}, background RGB=({}, {}, {})",
+                    hadEffect && !spectatorEffect, hadBloom && !spectatorBloom,
+                    static_cast<int>(clearFlags), color.r, color.g, color.b);
+        return;
+    }
     updateCameraPose(parent ? parent.ptr() : nullptr, laneAngle);
 
     // Keep the floor panel out of the spectator feed, including when looking down.

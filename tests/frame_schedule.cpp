@@ -27,8 +27,13 @@ int main() {
             assert(rendered == fps * 10);
             assert(submitted + frames.pending == rendered);
             const auto afterStall = FrameSchedule::Clock::time_point{} + 30s;
+            frames.pending = false; // Previous frame submitted before checking the next deadline.
             assert(frames.due(afterStall, fps));
+            // A scene change can skip a due render while Unity removes effects.
+            const int draw = frames.draw;
             assert(!frames.due(afterStall + 1ms, fps));
+            assert(frames.due(afterStall + 1'000'000'000ns / fps, fps));
+            assert(!frames.pending && frames.draw == draw);
         }
     }
 }

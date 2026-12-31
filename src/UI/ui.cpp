@@ -1,7 +1,6 @@
 #include "ui.hpp"
 
 #include "bsml/BSML.hpp"
-#include "bsml/Helpers/getters.hpp"
 #include "beatsaber-hook/safeptr.hpp"
 #include "config.hpp"
 #include "grab_pass.hpp"
@@ -11,7 +10,8 @@
 
 #include "UnityEngine/Camera.hpp"
 #include "UnityEngine/Canvas.hpp"
-#include "UnityEngine/Color.hpp"
+#include "UnityEngine/Graphics.hpp"
+#include "UnityEngine/Material.hpp"
 #include "UnityEngine/Experimental/Rendering/GraphicsFormat.hpp"
 #include "UnityEngine/GameObject.hpp"
 #include "UnityEngine/HideFlags.hpp"
@@ -29,24 +29,27 @@ safe_ptr<UnityEngine::GameObject*, true> previewFrame;
 safe_ptr<UnityEngine::Canvas*, true> previewCanvas;
 bool previewPlaced = false;
 safe_ptr<UnityEngine::UI::RawImage*, true> previewImage;
+safe_ptr<UnityEngine::Material*, true> previewMaterial;
+safe_ptr<UnityEngine::RenderTexture*, true> displayTexture;
 std::array<safe_ptr<UnityEngine::RenderTexture*, true>, 2> previewTextures;
 std::size_t previewBuffer = 0;
 bool usingCapture = false;
 std::chrono::steady_clock::time_point nextPreviewFrame{};
 
-void addPreviewEdge(UnityEngine::RectTransform* parent, UnityEngine::Vector2 anchorMin, UnityEngine::Vector2 anchorMax,
-                    UnityEngine::Vector2 offsetMin, UnityEngine::Vector2 offsetMax) {
-    auto* edgeObject = UnityEngine::GameObject::New_ctor("BeatCam Preview Edge");
-    auto* edge = edgeObject->AddComponent<UnityEngine::UI::RawImage*>();
-    edge->set_material(BSML::Helpers::GetUINoGlowMat());
-    edge->set_color({0.72f, 0.76f, 0.82f, 1.0f});
-    edge->set_raycastTarget(false);
-    auto rect = edge->get_rectTransform();
-    rect->SetParent(parent, false);
-    rect->set_anchorMin(anchorMin);
-    rect->set_anchorMax(anchorMax);
-    rect->set_offsetMin(offsetMin);
-    rect->set_offsetMax(offsetMax);
+void displayPreview(UnityEngine::RenderTexture* source) {
+    // Beat Saber uses alpha for effects. Sample an opaque RGB copy so the UI
+    // never interprets that channel as transparency or modifies the recording.
+    if (!displayTexture) {
+        displayTexture = UnityEngine::RenderTexture::New_ctor(640, 360, 0, UnityEngine::RenderTextureFormat::RGB565);
+        if (!displayTexture) return;
+        displayTexture->set_hideFlags(UnityEngine::HideFlags::DontUnloadUnusedAsset);
+    }
+    if (!displayTexture->IsCreated() && !displayTexture->Create()) return;
+    auto previous = UnityEngine::RenderTexture::get_active();
+    UnityEngine::Graphics::Blit(source, displayTexture.ptr());
+    UnityEngine::RenderTexture::set_active(previous ? previous.ptr() : nullptr);
+    previewImage->set_texture(displayTexture.ptr());
+    if (!previewFrame->get_activeSelf()) previewFrame->SetActive(true);
 }
 
 void placePreview(UnityEngine::Transform* head) {
@@ -75,6 +78,11 @@ void hidePreview() {
     if (nextPreviewFrame != std::chrono::steady_clock::time_point{}) BeatCam::GrabPass::release();
     if (previewFrame) previewFrame->SetActive(false);
     if (previewImage) previewImage->set_texture(nullptr);
+    if (displayTexture) {
+        displayTexture->Release();
+        UnityEngine::Object::Destroy(displayTexture.ptr());
+    }
+    displayTexture.clear();
     for (auto& texture : previewTextures) {
         if (texture) {
             texture->Release();
@@ -94,6 +102,8 @@ void BeatCam::Settings::hideCameraPreview() {
 void BeatCam::Settings::destroyCameraPreview() {
     hidePreview();
     if (previewFrame) UnityEngine::Object::Destroy(previewFrame.ptr());
+    if (previewMaterial) UnityEngine::Object::Destroy(previewMaterial.ptr());
+    previewMaterial.clear();
     previewFrame.clear();
     previewCanvas.clear();
     previewImage.clear();
@@ -119,10 +129,8 @@ bool BeatCam::Settings::previewDue() {
 
 void BeatCam::Settings::updateCameraPreview(UnityEngine::Camera* camera, UnityEngine::RenderTexture* captured) {
     if (captured) {
-        // Borrow the publisher's frame; only standalone previews own textures.
         usingCapture = true;
-        previewImage->set_texture(captured);
-        if (!previewFrame->get_activeSelf()) previewFrame->SetActive(true);
+        displayPreview(captured);
         return;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -147,8 +155,7 @@ void BeatCam::Settings::updateCameraPreview(UnityEngine::Camera* camera, UnityEn
     GrabPass::render(camera);
     camera->set_targetTexture(previousTarget ? previousTarget.ptr() : nullptr);
 
-    previewImage->set_texture(texture.ptr());
-    if (!previewFrame->get_activeSelf()) previewFrame->SetActive(true);
+    displayPreview(texture.ptr());
     previewBuffer = 1 - previewBuffer;
 }
 
@@ -163,7 +170,8 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
     settingsView = self;
     AddConfigValueToggle(container, getConfig().ShowCameraPreview);
 
-    constexpr float borderWidth = 0.5f;
+    constexpr float width = 48.0f;
+    constexpr float height = width / BeatCam::cameraAspect;
     System::Type* rectTransformType = i2c::cs_type_of<UnityEngine::RectTransform*>();
     auto* frameObject = UnityEngine::GameObject::New_ctor(
         "BeatCam Preview Frame", ArrayW<System::Type*>{rectTransformType});
@@ -174,26 +182,23 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
     canvas->set_renderMode(UnityEngine::RenderMode::WorldSpace);
     previewCanvas = canvas;
     frameRect->set_localScale({0.02f, 0.02f, 0.02f});
-    frameRect->set_sizeDelta({49.0f, 28.0f});
+    frameRect->set_sizeDelta({width, height});
     previewFrame = frameObject;
 
-    addPreviewEdge(frameRect, {0, 1}, {1, 1}, {0, -borderWidth}, {0, 0});
-    addPreviewEdge(frameRect, {0, 0}, {1, 0}, {0, 0}, {0, borderWidth});
-    addPreviewEdge(frameRect, {0, 0}, {0, 1}, {0, 0}, {borderWidth, 0});
-    addPreviewEdge(frameRect, {1, 0}, {1, 1}, {-borderWidth, 0}, {0, 0});
-
-    auto* imageObject = UnityEngine::GameObject::New_ctor("BeatCam Camera Preview");
-    auto* image = imageObject->AddComponent<UnityEngine::UI::RawImage*>();
-    // Keep the preview visible without feeding its opacity into Beat Saber's bloom.
-    image->set_material(BSML::Helpers::GetUINoGlowMat());
-    image->set_raycastTarget(false);
-    auto rect = image->get_rectTransform();
+    auto* imageObject = UnityEngine::GameObject::New_ctor(
+        "BeatCam Camera Preview", ArrayW<System::Type*>{rectTransformType});
+    auto* rect = imageObject->GetComponent<UnityEngine::RectTransform*>();
     rect->SetParent(frameRect, false);
-    rect->set_anchorMin({0.0f, 0.0f});
-    rect->set_anchorMax({1.0f, 1.0f});
-    rect->set_offsetMin({borderWidth, borderWidth});
-    rect->set_offsetMax({-borderWidth, -borderWidth});
-    previewImage = image;
+    rect->set_anchorMin({0, 0});
+    rect->set_anchorMax({1, 1});
+    rect->set_sizeDelta({0, 0});
+    rect->set_anchoredPosition({0, 0});
+    previewImage = imageObject->AddComponent<UnityEngine::UI::RawImage*>();
+    previewImage->set_raycastTarget(false);
+    // Write RGB only (Unity ColorWriteMask), leaving the headset's bloom alpha intact.
+    previewMaterial = UnityEngine::Material::New_ctor(UnityEngine::UI::Graphic::get_defaultGraphicMaterial().ptr());
+    previewMaterial->SetInt("_ColorMask", 14);
+    previewImage->set_material(previewMaterial.ptr());
 
     auto& mode = getConfig().CameraMode;
     if (mode.GetValue() != BeatCam::headsetView) mode.SetValue(BeatCam::thirdPerson, false);

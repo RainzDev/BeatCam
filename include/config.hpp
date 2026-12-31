@@ -27,6 +27,7 @@ inline constexpr std::array<CaptureResolution, 5> captureResolutions{{
     {"2560 x 1440 (1440p)", 2560, 1440},
 }};
 inline constexpr int defaultCaptureResolution = 2;
+inline constexpr float cameraAspect = 16.0f / 9.0f;
 inline constexpr int minCaptureFps = 1;
 inline constexpr int maxCaptureFps = 60;
 }
