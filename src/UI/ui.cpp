@@ -153,8 +153,27 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
     rect->set_offsetMax({-borderWidth, -borderWidth});
     previewImage = image;
 
+    auto& mode = getConfig().CameraMode;
+    if (mode.GetValue() != BeatCam::headsetView) mode.SetValue(BeatCam::thirdPerson, false);
+    AddConfigValueDropdownEnum(container, mode, BeatCam::cameraModes);
+    AddConfigValueIncrementInt(container, getConfig().HeadsetSmoothing, 1, 0, BeatCam::maxTurnSmoothing);
+
     AddConfigValueIncrementVector3(container, getConfig().CameraPosition, 2, 0.05f);
+    auto& automatic = getConfig().AutoCameraRotation;
+    auto axes = AddConfigValueIncrementVector3(container, getConfig().CameraRotation, 0, 1.0f);
+    auto updateAxes = [axes](bool autoAim) {
+        for (auto* axis : axes) axis->set_interactable(!autoAim);
+    };
+    updateAxes(automatic.GetValue());
+    auto* toggle = BSML::Lite::CreateToggle(container, automatic.GetName(), automatic.GetValue(), [updateAxes](bool autoAim) {
+        getConfig().AutoCameraRotation.SetValue(autoAim);
+        updateAxes(autoAim);
+    });
+    toggle->get_transform()->SetSiblingIndex(axes.front()->get_transform()->GetSiblingIndex());
+    BSML::Lite::AddHoverHint(toggle, automatic.GetHoverHint());
+
     AddConfigValueIncrementFloat(container, getConfig().CameraFOV, 1, 1.0f, 1.0f, 179.0f);
+    AddConfigValueIncrementInt(container, getConfig().CameraTurnSmoothing, 1, 0, BeatCam::maxTurnSmoothing);
 
     auto& fps = getConfig().CameraFPS;
     fps.SetValue(BeatCam::configuredCaptureFps(), false);

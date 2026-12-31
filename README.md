@@ -4,7 +4,6 @@ Creates a Virtual Camera that can be used for live streaming and recording Beat 
 
 ## Requirements
 
-* Beat Saber for Quest 1.47.0_38915, running OpenGL ES 3.
 * Horizon OS v81 or newer.
 
 ## Setup 
@@ -22,10 +21,17 @@ Creates a Virtual Camera that can be used for live streaming and recording Beat 
 ## Configuration
 Once in-game, you can access settings for BeatCam by going to `Settings -> Mod Settings -> BeatCam`.<br>
 Once you have reached this menu you can configure:
+* Camera Mode:
+  * **Third-Person** (default) uses the position, rotation, and turn smoothing settings below.
+  * **Headset View** follows your head movement and rotation from 20 cm behind the headset. It keeps your configured field of view and leaves your Third-Person settings saved.
+* Headset Smoothing (0–20): Reduces shake in Headset View by smoothing both movement and rotation. Start at `5` (default), increase for steadier footage, or lower it for less delay. `0` restores direct tracking.
 * Camera Pos X
 * Camera Pos Y
 * Camera Pos Z
+* Auto Camera Rotation (on by default): Aims at the player's tracking anchor. Turn it off to enable manual rotation.
+* Camera Rotation X, Y, Z: Pitch, yaw, and roll in degrees. On 90° and 360° maps, lane turns add to your saved yaw using Camera Turn Smoothing. Pitch and roll stay unchanged.
 * Camera FOV
+* Camera Turn Smoothing (0–20): Controls how gradually the spectator camera follows lane turns on rotating maps. `0` turns instantly, `5` keeps the original behavior, and higher values add more delay.
 * Camera FPS 
 * Camera Resolution
 <br>

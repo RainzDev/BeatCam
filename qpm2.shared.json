@@ -7,7 +7,7 @@
     "additionalData": {
       "description": "Creates a Virtual Camera that can be used for live streaming and recording Beat Saber!",
       "author": "Jess",
-      "license": ""
+      "license": "GPL"
     },
     "workspace": {
       "scripts": {

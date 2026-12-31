@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 #include "GlobalNamespace/BeatmapObjectSpawnController.hpp"
 #include "GlobalNamespace/BloomPrePass.hpp"
@@ -28,6 +29,7 @@
 #include "UnityEngine/GameObject.hpp"
 #include "UnityEngine/Material.hpp"
 #include "UnityEngine/Object.hpp"
+#include "UnityEngine/Quaternion.hpp"
 #include "UnityEngine/RenderSettings.hpp"
 #include "UnityEngine/StereoTargetEyeMask.hpp"
 #include "UnityEngine/Time.hpp"
@@ -53,6 +55,11 @@ Publisher publisher;
 bool hadTracking = false;
 bool hasPoseAnchor = false;
 UnityEngine::Vector3 poseAnchor{};
+struct HeadPose {
+    UnityEngine::Vector3 position;
+    UnityEngine::Quaternion rotation;
+};
+std::optional<HeadPose> filteredHead;
 float forwardX = 0.0f;
 float forwardZ = 1.0f;
 std::chrono::steady_clock::time_point nextRegistrationAttempt{};
@@ -86,13 +93,8 @@ float currentLaneYaw() {
         laneSpawner.clear();
         return 0.0f;
     }
-    const float turn = std::remainder(targetLaneYaw - laneYaw, 360.0f);
-    if (std::abs(turn) < 0.1f) {
-        laneYaw = targetLaneYaw;
-    } else {
-        const float blend = 1.0f - std::exp(-12.0f * UnityEngine::Time::get_unscaledDeltaTime());
-        laneYaw += turn * blend;
-    }
+    laneYaw = smoothLaneYaw(laneYaw, targetLaneYaw, UnityEngine::Time::get_unscaledDeltaTime(),
+                            getConfig().CameraTurnSmoothing.GetValue());
     return laneYaw;
 }
 
@@ -227,6 +229,8 @@ void installRotationTracking() {
     INSTALL_HOOK(logger, TrackNoteMovement);
 }
 
+static void updateCameraPose(UnityEngine::Transform* parent, float laneAngle);
+
 void update() {
     // Reacquire each frame so scene transitions cannot leave a stale camera reference.
     auto mainCamera = UnityEngine::Camera::get_main();
@@ -257,6 +261,7 @@ void update() {
 
     auto mainTransform = mainCamera->get_transform();
     if (!mainTransform) {
+        filteredHead.reset();
         Settings::hideCameraPreview();
         publisher.suspend(spectatorCamera ? spectatorCamera.ptr() : nullptr);
         return;
@@ -313,6 +318,20 @@ void update() {
     const bool captureFrame = publisher.frameDue(spectatorCamera.ptr());
     const bool preview = Settings::previewVisible(publisher.isActive());
     const bool render = captureFrame || (preview && !publisher.isActive() && Settings::previewDue());
+    // Filter every headset update so capture FPS and preview throttling don't change the response.
+    if (getConfig().CameraMode.GetValue() == headsetView && (publisher.isActive() || preview || render)) {
+        HeadPose head{mainTransform->get_position(), mainTransform->get_rotation()};
+        const float dt = UnityEngine::Time::get_unscaledDeltaTime();
+        const int smoothing = getConfig().HeadsetSmoothing.GetValue();
+        if (filteredHead && !needsAnchor && dt < 0.25f && smoothing > 0) {
+            const float blend = cameraSmoothingBlend(dt, smoothing);
+            head.position = UnityEngine::Vector3::Lerp(filteredHead->position, head.position, blend);
+            head.rotation = UnityEngine::Quaternion::Slerp(filteredHead->rotation, head.rotation, blend);
+        }
+        filteredHead = head;
+    } else {
+        filteredHead.reset();
+    }
     if (!publisher.isActive() && !preview) {
         if (spectatorBloom) removeSpectatorBloom();
         if (spectatorEffect) removeSpectatorEffect();
@@ -342,6 +361,22 @@ void update() {
             ? UnityEngine::CameraClearFlags::SolidColor : clearFlags);
     updateSpectatorEffect(mainCamera.ptr());
     updateSpectatorBloom(mainCamera.ptr());
+    updateCameraPose(parent ? parent.ptr() : nullptr, laneAngle);
+
+    auto* captured = captureFrame ? publisher.render(spectatorCamera.ptr()) : nullptr;
+    if (preview) Settings::updateCameraPreview(spectatorCamera.ptr(), captured);
+}
+
+static void updateCameraPose(UnityEngine::Transform* parent, float laneAngle) {
+    auto transform = spectatorObject->get_transform();
+    if (filteredHead) {
+        // Use the filtered orientation for the setback too, so raw head turns cannot shake the position.
+        const auto offset = UnityEngine::Quaternion::op_Multiply(filteredHead->rotation, UnityEngine::Vector3(0, 0, -0.20f));
+        const auto& p = filteredHead->position;
+        transform->SetPositionAndRotation(UnityEngine::Vector3(p.x + offset.x, p.y + offset.y, p.z + offset.z),
+                                          filteredHead->rotation);
+        return;
+    }
 
     float headingX = forwardX;
     float headingZ = forwardZ;
@@ -355,17 +390,21 @@ void update() {
 
     const auto anchor = parent ? parent->TransformPoint(poseAnchor) : poseAnchor;
     const auto cameraPosition = getConfig().CameraPosition.GetValue();
-    auto transform = spectatorObject->get_transform();
-    // Orbit the same anchor so the configured offsets and aim follow the lane together.
     transform->set_position(UnityEngine::Vector3(
         anchor.x + cameraPosition.x * headingZ - cameraPosition.z * headingX,
         anchor.y + cameraPosition.y,
         anchor.z - cameraPosition.x * headingX - cameraPosition.z * headingZ));
-    transform->LookAt(UnityEngine::Vector3(
-        anchor.x + 3.0f * headingX, anchor.y, anchor.z + 3.0f * headingZ));
-
-    auto* captured = captureFrame ? publisher.render(spectatorCamera.ptr()) : nullptr;
-    if (preview) Settings::updateCameraPreview(spectatorCamera.ptr(), captured);
+    if (!getConfig().AutoCameraRotation.GetValue()) {
+        // Apply the same smoothed turn as the orbit, relative to the saved yaw.
+        auto rotation = getConfig().CameraRotation.GetValue();
+        rotation.y += laneAngle;
+        transform->set_eulerAngles(rotation);
+    } else if (cameraPosition.x != 0 || cameraPosition.y != 0 || cameraPosition.z != 0) {
+        transform->LookAt(anchor);
+    } else {
+        // At the anchor there is no direction to look back along.
+        transform->LookAt(UnityEngine::Vector3(anchor.x + headingX, anchor.y, anchor.z + headingZ));
+    }
 }
 
 void destroy() {
@@ -378,6 +417,7 @@ void destroy() {
     spectatorCamera = nullptr;
     trackedCamera = nullptr;
     poseParent = nullptr;
+    filteredHead.reset();
     laneSpawner.clear();
     hadTracking = false;
     hasPoseAnchor = false;
