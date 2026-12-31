@@ -316,7 +316,7 @@ void update() {
         }
     }
     const bool captureFrame = publisher.frameDue(spectatorCamera.ptr());
-    const bool preview = Settings::previewVisible(publisher.isActive());
+    const bool preview = Settings::previewVisible(publisher.isActive(), mainTransform.ptr());
     const bool render = captureFrame || (preview && !publisher.isActive() && Settings::previewDue());
     // Filter every headset update so capture FPS and preview throttling don't change the response.
     if (getConfig().CameraMode.GetValue() == headsetView && (publisher.isActive() || preview || render)) {
@@ -363,8 +363,13 @@ void update() {
     updateSpectatorBloom(mainCamera.ptr());
     updateCameraPose(parent ? parent.ptr() : nullptr, laneAngle);
 
+    // Keep the floor panel out of the spectator feed, including when looking down.
+    if (preview) Settings::setPreviewCanvasEnabled(false);
     auto* captured = captureFrame ? publisher.render(spectatorCamera.ptr()) : nullptr;
-    if (preview) Settings::updateCameraPreview(spectatorCamera.ptr(), captured);
+    if (preview) {
+        Settings::updateCameraPreview(spectatorCamera.ptr(), captured);
+        Settings::setPreviewCanvasEnabled(true);
+    }
 }
 
 static void updateCameraPose(UnityEngine::Transform* parent, float laneAngle) {
@@ -408,7 +413,7 @@ static void updateCameraPose(UnityEngine::Transform* parent, float laneAngle) {
 }
 
 void destroy() {
-    Settings::hideCameraPreview();
+    Settings::destroyCameraPreview();
     publisher.stop(spectatorCamera ? spectatorCamera.ptr() : nullptr);
     removeSpectatorBloom();
     removeSpectatorEffect();

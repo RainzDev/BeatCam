@@ -21,6 +21,7 @@ Creates a Virtual Camera that can be used for live streaming and recording Beat 
 ## Configuration
 Once in-game, you can access settings for BeatCam by going to `Settings -> Mod Settings -> BeatCam`.<br>
 Once you have reached this menu you can configure:
+* Show Camera Preview: The live preview lies flat on the floor in front of your feet while you scroll through BeatCam settings.
 * Camera Mode:
   * **Third-Person** (default) uses the position, rotation, and turn smoothing settings below.
   * **Headset View** follows your head movement and rotation from 20 cm behind the headset. It keeps your configured field of view and leaves your Third-Person settings saved.

@@ -7,22 +7,27 @@
 #include "grab_pass.hpp"
 
 #include <chrono>
+#include <cmath>
 
 #include "UnityEngine/Camera.hpp"
+#include "UnityEngine/Canvas.hpp"
 #include "UnityEngine/Color.hpp"
 #include "UnityEngine/Experimental/Rendering/GraphicsFormat.hpp"
 #include "UnityEngine/GameObject.hpp"
 #include "UnityEngine/HideFlags.hpp"
 #include "UnityEngine/Object.hpp"
 #include "UnityEngine/RectTransform.hpp"
+#include "UnityEngine/RenderMode.hpp"
 #include "UnityEngine/RenderTexture.hpp"
 #include "UnityEngine/RenderTextureFormat.hpp"
-#include "UnityEngine/UI/LayoutElement.hpp"
+#include "UnityEngine/Transform.hpp"
 #include "UnityEngine/UI/RawImage.hpp"
 
 namespace {
 safe_ptr<HMUI::ViewController*, true> settingsView;
 safe_ptr<UnityEngine::GameObject*, true> previewFrame;
+safe_ptr<UnityEngine::Canvas*, true> previewCanvas;
+bool previewPlaced = false;
 safe_ptr<UnityEngine::UI::RawImage*, true> previewImage;
 std::array<safe_ptr<UnityEngine::RenderTexture*, true>, 2> previewTextures;
 std::size_t previewBuffer = 0;
@@ -44,7 +49,29 @@ void addPreviewEdge(UnityEngine::RectTransform* parent, UnityEngine::Vector2 anc
     rect->set_offsetMax(offsetMax);
 }
 
+void placePreview(UnityEngine::Transform* head) {
+    // Anchor once toward the settings menu so looking down doesn't move the panel.
+    const auto eye = head->get_position();
+    const auto menu = settingsView->get_transform()->get_position();
+    const float dx = menu.x - eye.x;
+    const float dz = menu.z - eye.z;
+    const float distance = std::hypot(dx, dz);
+    const float x = distance > 0.01f ? dx / distance : 0.0f;
+    const float z = distance > 0.01f ? dz / distance : 1.0f;
+    auto origin = head->get_parent();
+    const float originY = origin ? origin->get_position().y : 0.0f;
+    const float floor = originY < eye.y - 0.6f ? originY : 0.0f;
+    auto panel = previewFrame->get_transform();
+    // A small gap prevents flickering against the floor mesh.
+    const UnityEngine::Vector3 center(eye.x + 0.65f * x, floor + 0.005f, eye.z + 0.65f * z);
+    panel->set_position(center);
+    // The canvas faces along -Z. Point +Z down and the top edge toward the menu.
+    panel->LookAt(UnityEngine::Vector3(center.x, center.y - 1.0f, center.z), UnityEngine::Vector3(x, 0, z));
+    previewPlaced = true;
+}
+
 void hidePreview() {
+    previewPlaced = false;
     if (nextPreviewFrame != std::chrono::steady_clock::time_point{}) BeatCam::GrabPass::release();
     if (previewFrame) previewFrame->SetActive(false);
     if (previewImage) previewImage->set_texture(nullptr);
@@ -61,15 +88,29 @@ void hidePreview() {
 }
 
 void BeatCam::Settings::hideCameraPreview() {
-    if (usingCapture || nextPreviewFrame != std::chrono::steady_clock::time_point{}) hidePreview();
+    if (previewPlaced || usingCapture || nextPreviewFrame != std::chrono::steady_clock::time_point{}) hidePreview();
 }
 
-bool BeatCam::Settings::previewVisible(bool capturing) {
-    const bool visible = getConfig().ShowCameraPreview.GetValue() && settingsView && previewFrame && previewImage &&
+void BeatCam::Settings::destroyCameraPreview() {
+    hidePreview();
+    if (previewFrame) UnityEngine::Object::Destroy(previewFrame.ptr());
+    previewFrame.clear();
+    previewCanvas.clear();
+    previewImage.clear();
+    settingsView.clear();
+}
+
+bool BeatCam::Settings::previewVisible(bool capturing, UnityEngine::Transform* head) {
+    const bool visible = getConfig().ShowCameraPreview.GetValue() && settingsView && previewFrame && previewCanvas && previewImage &&
         settingsView->get_isActivated() && settingsView->get_isInViewControllerHierarchy() &&
         settingsView->get_gameObject()->get_activeInHierarchy();
     if (!visible || capturing != usingCapture) hideCameraPreview();
+    if (visible && !previewPlaced) placePreview(head);
     return visible;
+}
+
+void BeatCam::Settings::setPreviewCanvasEnabled(bool enabled) {
+    if (previewCanvas) previewCanvas->set_enabled(enabled);
 }
 
 bool BeatCam::Settings::previewDue() {
@@ -118,7 +159,7 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
 
     auto container = BSML::Lite::CreateScrollableSettingsContainer(self);
 
-    hidePreview();
+    BeatCam::Settings::destroyCameraPreview();
     settingsView = self;
     AddConfigValueToggle(container, getConfig().ShowCameraPreview);
 
@@ -127,12 +168,13 @@ void DidActivate(HMUI::ViewController* self, bool firstActivation, bool, bool) {
     auto* frameObject = UnityEngine::GameObject::New_ctor(
         "BeatCam Preview Frame", ArrayW<System::Type*>{rectTransformType});
     frameObject->SetActive(false);
+    UnityEngine::Object::DontDestroyOnLoad(frameObject);
     auto* frameRect = frameObject->GetComponent<UnityEngine::RectTransform*>();
-    frameRect->SetParent(container->get_transform().ptr(), false);
+    auto* canvas = frameObject->AddComponent<UnityEngine::Canvas*>();
+    canvas->set_renderMode(UnityEngine::RenderMode::WorldSpace);
+    previewCanvas = canvas;
+    frameRect->set_localScale({0.02f, 0.02f, 0.02f});
     frameRect->set_sizeDelta({49.0f, 28.0f});
-    auto* layout = frameObject->AddComponent<UnityEngine::UI::LayoutElement*>();
-    layout->set_preferredWidth(49.0f);
-    layout->set_preferredHeight(28.0f);
     previewFrame = frameObject;
 
     addPreviewEdge(frameRect, {0, 1}, {1, 1}, {0, -borderWidth}, {0, 0});
