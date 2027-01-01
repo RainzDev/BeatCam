@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/QuestPackageManager/QPM.Package/refs/heads/main/qpm.schema.json",
   "configVersion": "2.0.0",
   "id": "beatcam",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "additionalData": {
     "description": "Creates a Virtual Camera that can be used for live streaming and recording Beat Saber!",
     "author": "Jess",

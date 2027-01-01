@@ -36,39 +36,39 @@
   "sharedDir": "shared",
   "buildOut": "extern/build",
   "packageId": "beatcam",
-  "packageVersion": "0.1.2",
+  "packageVersion": "0.2.0",
   "linkedBinaries": {
-    "libil2cpp": [],
     "reflectcpp": [
       "extern/libs/libreflectcpp.so"
     ],
+    "config-utils": [],
+    "flamingo": [
+      "extern/libs/libflamingo.so"
+    ],
+    "libil2cpp": [],
+    "metacore": [
+      "extern/libs/libmetacore.so"
+    ],
+    "mod-scripts": [],
+    "bs-cordl": [],
     "beatsaber-hook": [
       "extern/libs/libbeatsaber-hook.so"
     ],
-    "flamingo": [
-      "extern/libs/libflamingo.so"
+    "paper2_scotland2": [
+      "extern/libs/libpaper2_scotland2.so"
+    ],
+    "fmt": [],
+    "bsml": [
+      "extern/libs/libbsml.so"
+    ],
+    "custom-types": [
+      "extern/libs/libcustom-types.so"
     ],
     "scotland2": [
       "extern/libs/libsl2.so"
     ],
     "tinyxml2": [
       "extern/libs/libtinyxml2.so"
-    ],
-    "custom-types": [
-      "extern/libs/libcustom-types.so"
-    ],
-    "paper2_scotland2": [
-      "extern/libs/libpaper2_scotland2.so"
-    ],
-    "bsml": [
-      "extern/libs/libbsml.so"
-    ],
-    "fmt": [],
-    "metacore": [
-      "extern/libs/libmetacore.so"
-    ],
-    "bs-cordl": [],
-    "config-utils": [],
-    "mod-scripts": []
+    ]
   }
 }
